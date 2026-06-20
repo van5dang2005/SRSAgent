@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOSO SRS Agent — BMAD + Understand-Anything</title>
+<style>
+  :root {
+    --bg:        #0a0f1e;
+    --panel:     #111827;
+    --border:    #1e2d45;
+    --accent:    #3b82f6;
+    --accent2:   #8b5cf6;
+    --success:   #10b981;
+    --warn:      #f59e0b;
+    --danger:    #ef4444;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --card:      #161f2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Layout ── */
+  .app { display: grid; grid-template-rows: 56px 1fr; height: 100vh; }
+
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px; padding: 0 20px;
+  }
+  header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.02em; }
+  header .badge {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+  }
+  .header-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+
+  main {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .section-label {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--muted); padding: 4px 8px; margin-top: 8px;
+  }
+
+  .phase-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 8px; cursor: pointer;
+    transition: all 0.15s; border: 1px solid transparent;
+    font-size: 13px;
+  }
+  .phase-item:hover { background: var(--card); }
+  .phase-item.active { background: rgba(59,130,246,0.15); border-color: var(--accent); }
+  .phase-item.done .phase-icon { color: var(--success); }
+  .phase-item.running .phase-icon { color: var(--accent); animation: pulse 1.5s infinite; }
+  .phase-icon { font-size: 18px; width: 24px; text-align: center; }
+  .phase-name { flex: 1; font-weight: 500; }
+  .phase-status {
+    font-size: 10px; padding: 2px 7px; border-radius: 4px;
+    background: rgba(100,116,139,0.2); color: var(--muted);
+  }
+  .phase-status.done   { background: rgba(16,185,129,0.15); color: var(--success); }
+  .phase-status.running{ background: rgba(59,130,246,0.15); color: var(--accent);  }
+
+  /* ── Content area ── */
+  .content { display: flex; flex-direction: column; overflow: hidden; }
+
+  .toolbar {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 10px 20px; display: flex; align-items: center; gap: 12px;
+  }
+
+  .tabs { display: flex; gap: 4px; }
+  .tab {
+    padding: 6px 16px; border-radius: 6px; cursor: pointer;
+    font-size: 13px; border: 1px solid transparent; transition: all 0.15s;
+    color: var(--muted);
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: rgba(59,130,246,0.15); border-color: var(--accent); color: var(--accent); }
+
+  .btn {
+    padding: 7px 16px; border-radius: 8px; border: none; cursor: pointer;
+    font-size: 13px; font-weight: 600; transition: all 0.15s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+  }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); }
+  .btn-success { background: var(--success); color: #fff; }
+
+  .panel-body { flex: 1; overflow-y: auto; padding: 20px; }
+
+  /* ── Config panel ── */
+  .config-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px; max-width: 640px;
+  }
+  .config-card h2 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .config-card p  { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.6; }
+
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+  input, textarea, select {
+    width: 100%; background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 10px 14px;
+    font-size: 14px; outline: none; transition: border-color 0.15s;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  .form-group { margin-bottom: 16px; }
+
+  .pipeline-steps {
+    display: flex; gap: 0; margin: 20px 0;
+    border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .pipeline-step {
+    flex: 1; padding: 12px 8px; text-align: center;
+    background: var(--panel); border-right: 1px solid var(--border);
+    font-size: 11px; transition: background 0.2s;
+  }
+  .pipeline-step:last-child { border-right: none; }
+  .pipeline-step .step-icon { font-size: 20px; display: block; margin-bottom: 4px; }
+  .pipeline-step .step-name { color: var(--muted); }
+  .pipeline-step.active { background: rgba(59,130,246,0.1); }
+  .pipeline-step.done   { background: rgba(16,185,129,0.08); }
+
+  /* ── Progress log ── */
+  .log-container {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; height: 220px; overflow-y: auto;
+    padding: 12px 16px; font-family: 'Fira Code', monospace; font-size: 12px;
+  }
+  .log-entry { padding: 3px 0; line-height: 1.6; }
+  .log-entry.info  { color: var(--accent);  }
+  .log-entry.success{ color: var(--success); }
+  .log-entry.warn  { color: var(--warn);   }
+  .log-entry.phase { color: var(--accent2); font-weight: 600; }
+
+  /* ── SRS Panel ── */
+  .srs-container {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0; overflow: hidden;
+  }
+  .srs-header {
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .srs-body {
+    padding: 24px; overflow-y: auto;
+    max-height: calc(100vh - 240px);
+    font-size: 14px; line-height: 1.8;
+  }
+  .srs-body h1 { font-size: 22px; margin-bottom: 8px; color: var(--accent); }
+  .srs-body h2 { font-size: 16px; margin: 24px 0 10px; color: var(--accent2); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .srs-body h3 { font-size: 14px; margin: 16px 0 8px; color: var(--text); }
+  .srs-body p  { color: #cbd5e1; margin-bottom: 10px; }
+  .srs-body ul, .srs-body ol { padding-left: 20px; margin-bottom: 10px; }
+  .srs-body li { color: #94a3b8; margin-bottom: 4px; }
+  .srs-body code { background: rgba(59,130,246,0.1); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--accent); }
+  .srs-body pre  { background: #060d1a; border: 1px solid var(--border); border-radius: 8px; padding: 14px; overflow-x: auto; margin: 12px 0; }
+  .srs-body table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  .srs-body th { background: var(--panel); padding: 8px 12px; text-align: left; border: 1px solid var(--border); color: var(--accent); }
+  .srs-body td { padding: 8px 12px; border: 1px solid var(--border); color: #94a3b8; }
+  .srs-body tr:nth-child(even) td { background: rgba(30,45,69,0.3); }
+
+  /* ── Knowledge Graph ── */
+  #kg-canvas {
+    width: 100%; height: calc(100vh - 200px);
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  svg#kgsvg { width: 100%; height: 100%; }
+
+  .node circle { cursor: pointer; transition: r 0.2s; }
+  .node circle:hover { r: 12; }
+  .node text { font-size: 11px; pointer-events: none; fill: #e2e8f0; }
+  .link { stroke: #334155; stroke-opacity: 0.6; }
+  .link-label { font-size: 9px; fill: #64748b; }
+
+  .legend {
+    display: flex; gap: 16px; padding: 10px 20px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot  { width: 10px; height: 10px; border-radius: 50%; }
+
+  .kg-tooltip {
+    position: absolute; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; font-size: 12px; pointer-events: none;
+    max-width: 220px; z-index: 100; opacity: 0; transition: opacity 0.2s;
+  }
+  .kg-tooltip.visible { opacity: 1; }
+  .kg-tooltip strong { color: var(--accent); display: block; margin-bottom: 4px; }
+
+  /* ── Features panel ── */
+  .features-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+  }
+  .feature-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; transition: border-color 0.2s;
+  }
+  .feature-card:hover { border-color: var(--accent); }
+  .feature-card .fc-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  }
+  .feature-id { font-size: 10px; background: rgba(59,130,246,0.15); color: var(--accent); padding: 2px 8px; border-radius: 4px; font-weight: 600; }
+  .priority-badge {
+    font-size: 10px; padding: 2px 8px; border-radius: 4px; margin-left: auto;
+  }
+  .priority-High   { background: rgba(239,68,68,0.15);  color: var(--danger); }
+  .priority-Medium { background: rgba(245,158,11,0.15); color: var(--warn); }
+  .priority-Low    { background: rgba(100,116,139,0.15);color: var(--muted); }
+  .feature-name { font-weight: 600; font-size: 14px; }
+  .feature-cat  { font-size: 11px; color: var(--muted); margin: 4px 0; }
+  .feature-desc { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+
+  /* ── Stats strip ── */
+  .stats-strip {
+    display: flex; gap: 12px; margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 18px; text-align: center; min-width: 100px;
+  }
+  .stat-value { font-size: 28px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Empty / Placeholder ── */
+  .placeholder {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 300px; color: var(--muted); gap: 12px; text-align: center;
+  }
+  .placeholder .icon { font-size: 48px; }
+  .placeholder p { font-size: 14px; max-width: 320px; line-height: 1.6; }
+
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+  @keyframes spin  { to { transform: rotate(360deg); } }
+  .spin { animation: spin 1s linear infinite; display: inline-block; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Header -->
+<header>
+  <span style="font-size:22px">🏗️</span>
+  <h1>MOSO SRS Agent</h1>
+  <span class="badge">BMAD + Understand-Anything</span>
+  <div class="header-right" id="headerStatus"></div>
+</header>
+
+<main>
+<!-- Sidebar -->
+<aside>
+  <div class="section-label">Pipeline</div>
+  <div class="phase-item" data-phase="config" id="phase-config">
+    <span class="phase-icon">⚙️</span>
+    <span class="phase-name">Cấu hình</span>
+    <span class="phase-status" id="st-config">idle</span>
+  </div>
+  <div class="phase-item" data-phase="understand" id="phase-understand">
+    <span class="phase-icon">🔍</span>
+    <span class="phase-name">Understand-Anything</span>
+    <span class="phase-status" id="st-understand">idle</span>
+  </div>
+  <div class="phase-item" data-phase="analyst" id="phase-analyst">
+    <span class="phase-icon">📊</span>
+    <span class="phase-name">BMAD Analyst</span>
+    <span class="phase-status" id="st-analyst">idle</span>
+  </div>
+  <div class="phase-item" data-phase="architect" id="phase-architect">
+    <span class="phase-icon">🏛️</span>
+    <span class="phase-name">BMAD Architect</span>
+    <span class="phase-status" id="st-architect">idle</span>
+  </div>
+  <div class="phase-item" data-phase="srs" id="phase-srs">
+    <span class="phase-icon">📄</span>
+    <span class="phase-name">SRS Generator</span>
+    <span class="phase-status" id="st-srs">idle</span>
+  </div>
+  <div class="phase-item" data-phase="kgraph" id="phase-kgraph">
+    <span class="phase-icon">🕸️</span>
+    <span class="phase-name">Knowledge Graph</span>
+    <span class="phase-status" id="st-kgraph">idle</span>
+  </div>
+
+  <div class="section-label" style="margin-top:16px">Kết quả</div>
+  <div class="phase-item" data-tab="features" onclick="switchTab('features')">
+    <span class="phase-icon">🧩</span>
+    <span class="phase-name">Features</span>
+    <span class="phase-status" id="cnt-features">0</span>
+  </div>
+  <div class="phase-item" data-tab="stories" onclick="switchTab('stories')">
+    <span class="phase-icon">📖</span>
+    <span class="phase-name">User Stories</span>
+    <span class="phase-status" id="cnt-stories">0</span>
+  </div>
+  <div class="phase-item" data-tab="risks" onclick="switchTab('risks')">
+    <span class="phase-icon">⚠️</span>
+    <span class="phase-name">Risks</span>
+    <span class="phase-status" id="cnt-risks">0</span>
+  </div>
+</aside>
+
+<!-- Content -->
+<div class="content">
+  <div class="toolbar">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('home')"   id="tab-home">🏠 Tổng quan</div>
+      <div class="tab"        onclick="switchTab('srs')"    id="tab-srs">📄 SRS</div>
+      <div class="tab"        onclick="switchTab('kgraph')" id="tab-kgraph">🕸️ Knowledge Graph</div>
+      <div class="tab"        onclick="switchTab('features')" id="tab-features">🧩 Features</div>
+      <div class="tab"        onclick="switchTab('stories')"  id="tab-stories">📖 Stories</div>
+    </div>
+    <div style="margin-left:auto; display:flex; gap:8px">
+      <button class="btn btn-ghost" id="btnExport" onclick="exportAll()" disabled>⬇ Export</button>
+      <button class="btn btn-primary" id="btnRun" onclick="runAgent()">▶ Chạy Agent</button>
+    </div>
+  </div>
+
+  <div class="panel-body" id="mainPanel">
+    <!-- home tab -->
+    <div id="view-home">
+      <div class="config-card">
+        <h2>🚀 MOSO SRS Agent</h2>
+        <p>
+          Kết hợp <strong>BMAD Method</strong> (Business Model Analysis Design) và
+          <strong>Understand-Anything</strong> để tự động phân tích hệ thống, sinh tài liệu SRS
+          và xây dựng Knowledge Graph cho bất kỳ website/app nào.
+        </p>
+
+        <div class="pipeline-steps">
+          <div class="pipeline-step" id="pstep-understand">
+            <span class="step-icon">🔍</span>
+            <div>Understand</div>
+            <div class="step-name">Crawl & Extract</div>
+          </div>
+          <div class="pipeline-step" id="pstep-analyst">
+            <span class="step-icon">📊</span>
+            <div>BMAD</div>
+            <div class="step-name">Analyst</div>
+          </div>
+          <div class="pipeline-step" id="pstep-architect">
+            <span class="step-icon">🏛️</span>
+            <div>BMAD</div>
+            <div class="step-name">Architect</div>
+          </div>
+          <div class="pipeline-step" id="pstep-srs">
+            <span class="step-icon">📄</span>
+            <div>SRS</div>
+            <div class="step-name">Generator</div>
+          </div>
+          <div class="pipeline-step" id="pstep-kgraph">
+            <span class="step-icon">🕸️</span>
+            <div>Knowledge</div>
+            <div class="step-name">Graph</div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>🌐 Target URL</label>
+          <input type="text" id="targetUrl" value="https://moso.vn" placeholder="https://example.com">
+        </div>
+
+        <div class="form-group">
+          <label>📝 Ghi chú thêm (tùy chọn)</label>
+          <textarea id="extraContext" rows="3"
+            placeholder="VD: Tập trung vào tính năng blockchain, bỏ qua phần marketing..."></textarea>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%; justify-content:center; padding: 12px" onclick="runAgent()">
+          ▶ Bắt đầu phân tích
+        </button>
+      </div>
+
+      <div style="margin-top: 20px">
+        <div class="section-label" style="padding:0; margin-bottom:10px">NHẬT KÝ CHẠY</div>
+        <div class="log-container" id="logContainer">
+          <div class="log-entry info">⏳ Sẵn sàng. Nhấn "Bắt đầu phân tích" để chạy agent.</div>
+        </div>
+      </div>
+
+      <div id="statsArea" style="display:none; margin-top:20px">
+        <div class="section-label" style="padding:0; margin-bottom:10px">THỐNG KÊ</div>
+        <div class="stats-strip" id="statsStrip"></div>
+      </div>
+    </div>
+
+    <!-- SRS tab -->
+    <div id="view-srs" style="display:none">
+      <div class="srs-container">
+        <div class="srs-header">
+          <span>📄</span>
+          <strong>Software Requirements Specification</strong>
+          <span id="srsVersion" style="color:var(--muted); font-size:12px; margin-left:auto"></span>
+        </div>
+        <div class="srs-body" id="srsBody">
+          <div class="placeholder">
+            <div class="icon">📄</div>
+            <p>SRS sẽ xuất hiện ở đây sau khi Agent hoàn thành phân tích.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Knowledge Graph tab -->
+    <div id="view-kgraph" style="display:none">
+      <div class="legend" id="kgLegend">
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div> Feature</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6"></div> Entity</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div> Actor</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div> Component</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div> Concept</div>
+        <small style="margin-left:auto; color:var(--muted)">Kéo để di chuyển • Scroll để zoom • Click để xem chi tiết</small>
+      </div>
+      <div id="kg-canvas">
+        <div class="placeholder" style="height:100%">
+          <div class="icon">🕸️</div>
+          <p>Knowledge Graph sẽ được vẽ ở đây sau khi Agent hoàn thành.</p>
+        </div>
+      </div>
+      <div class="kg-tooltip" id="kgTooltip"></div>
+    </div>
+
+    <!-- Features tab -->
+    <div id="view-features" style="display:none">
+      <div class="placeholder" id="featuresPlaceholder">
+        <div class="icon">🧩</div>
+        <p>Features sẽ hiển thị ở đây sau khi phân tích.</p>
+      </div>
+      <div class="features-grid" id="featuresGrid" style="display:none"></div>
+    </div>
+
+    <!-- Stories tab -->
+    <div id="view-stories" style="display:none">
+      <div class="placeholder" id="storiesPlaceholder">
+        <div class="icon">📖</div>
+        <p>User Stories sẽ hiển thị ở đây sau khi BMAD Analyst hoàn thành.</p>
+      </div>
+      <div id="storiesGrid" style="display:none"></div>
+    </div>
+  </div>
+</div>
+</main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script>
+
+// ────────────────────────────────────────────────────────────────────────────
+// State
+// ────────────────────────────────────────────────────────────────────────────
+const state = {
+  running: false,
+  phase: 'idle',
+  features: null,
+  businessContext: null,
+  architecture: null,
+  srs: null,
+  graph: null,
+  messages: [],
+};
+
+const PHASES = ['understand', 'analyst', 'architect', 'srs', 'kgraph'];
+const PIPELINE_STEPS = { understand: 0, analyst: 1, architect: 2, srs: 3, kgraph: 4 };
+
+// ────────────────────────────────────────────────────────────────────────────
+// Tab switching
+// ────────────────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  ['home','srs','kgraph','features','stories'].forEach(t => {
+    document.getElementById(`view-${t}`).style.display = 'none';
+    const el = document.getElementById(`tab-${t}`);
+    if (el) el.classList.remove('active');
+  });
+  document.getElementById(`view-${tab}`).style.display = '';
+  const tabEl = document.getElementById(`tab-${tab}`);
+  if (tabEl) tabEl.classList.add('active');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Logging
+// ────────────────────────────────────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const el = document.getElementById('logContainer');
+  const ts = new Date().toLocaleTimeString('vi-VN');
+  const div = document.createElement('div');
+  div.className = `log-entry ${type}`;
+  div.textContent = `[${ts}] ${msg}`;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase status
+// ────────────────────────────────────────────────────────────────────────────
+function setPhaseStatus(phase, status) {
+  const st = document.getElementById(`st-${phase}`);
+  const item = document.getElementById(`phase-${phase}`);
+  if (st)   { st.textContent = status; st.className = `phase-status ${status}`; }
+  if (item) { item.className = `phase-item ${status === 'done' ? 'done' : status === 'running' ? 'running' : ''}`; }
+
+  const idx = PIPELINE_STEPS[phase];
+  if (idx !== undefined) {
+    const ps = document.getElementById(`pstep-${phase}`);
+    if (ps) ps.className = `pipeline-step ${status === 'done' ? 'done' : status === 'running' ? 'active' : ''}`;
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Claude API call
+// ────────────────────────────────────────────────────────────────────────────
+async function callClaude({ system, messages, maxTokens = 4096, useSearch = false }) {
+  const tools = useSearch ? [{ type: 'web_search_20250305', name: 'web_search' }] : undefined;
+
+  const body = { model: 'claude-sonnet-4-6', max_tokens: maxTokens, system, messages };
+  if (tools) body.tools = tools;
+
+  let history = [...messages];
+
+  for (let i = 0; i < 10; i++) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, messages: history }),
+    });
+
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`API ${res.status}: ${err.slice(0, 200)}`);
+    }
+
+    const data = await res.json();
+
+    if (data.stop_reason === 'tool_use') {
+      const toolUses = data.content.filter(b => b.type === 'tool_use');
+      history.push({ role: 'assistant', content: data.content });
+      history.push({
+        role: 'user',
+        content: toolUses.map(tu => ({
+          type: 'tool_result',
+          tool_use_id: tu.id,
+          content: `Search for "${tu.input?.query}" executed.`,
+        })),
+      });
+      continue;
+    }
+
+    return data.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  }
+  throw new Error('Loop exceeded');
+}
+
+async function callClaudeJSON(opts) {
+  const text = await callClaude(opts);
+  const clean = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+  try { return JSON.parse(clean); } catch {
+    const m = clean.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+    if (m) return JSON.parse(m[0]);
+    throw new Error('JSON parse failed: ' + clean.slice(0, 200));
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase 1: Understand-Anything
+// ────────────────────────────────────────────────────────────────────────────
+async function phaseUnderstand(target) {
+  setPhaseStatus('understand', 'running');
+  log('🔍 Understand-Anything: Bắt đầu crawl & phân tích ' + target, 'phase');
+
+  const prompt = `
+Sử dụng web search để nghiên cứu website: ${target}
+
+Đây là một nền tảng PropTech (Property Technology) tại Việt Nam.
+
+Tìm kiếm thông tin về:
+1. Tính năng chính của nền tảng
+2. Các loại bất động sản hỗ trợ  
+3. Quy trình giao dịch
+4. Công nghệ sử dụng (AI, blockchain, bản đồ)
+5. Các vai trò người dùng
+6. Hệ sinh thái đối tác
+
+Trả về JSON (không có text ngoài):
+{
+  "domain": "moso.vn",
+  "platform_type": "PropTech - Real Estate Platform",
+  "business_model": "...",
+  "tagline": "...",
+  "sections": [
+    {"name":"...", "description":"...", "url_pattern":"..."}
+  ],
+  "userRoles": [
+    {"role":"...", "description":"...", "capabilities":["..."]}
+  ],
+  "entities": [
+    {"name":"...", "type":"...", "attributes":["..."], "relations":["..."]}
+  ],
+  "userFlows": [
+    {"name":"...", "actor":"...", "steps":["..."], "outcome":"..."}
+  ],
+  "features": [
+    {"id":"F-01","name":"...","category":"...","priority":"High","description":"..."}
+  ],
+  "technicalStack": {
+    "frontend":"...", "backend":"...", "ai":"...", "blockchain":"...", "maps":"..."
+  },
+  "integrations": ["..."],
+  "nfrs": [
+    {"category":"Performance","requirement":"...","metric":"..."}
+  ],
+  "dataModels": [
+    {"name":"...", "fields":[{"name":"...","type":"...","required":true}]}
+  ],
+  "painPoints": ["..."],
+  "constraints": ["..."]
+}`;
+
+  const result = await callClaudeJSON({
+    system: 'Bạn là AI phân tích hệ thống PropTech. Sử dụng web search để thu thập thông tin thực tế. Chỉ trả về JSON hợp lệ.',
+    messages: [{ role: 'user', content: prompt }],
+    maxTokens: 5000,
+    useSearch: true,
+  });
+
+  state.features = result;
+  state.messages.push(
+    { role: 'user', content: `Phân tích ${target} xong. Features: ${JSON.stringify(result.features?.length)} items.` },
+    { role: 'assistant', content: `Đã extract ${result.features?.length || 0} features, ${result.entities?.length || 0} entities, ${result.userFlows?.length || 0} user flows.` }
+  );
+
+  document.getElementById('cnt-features').textContent = result.features?.length || 0;
+  log(`✅ Understand: ${result.features?.length || 0} features, ${result.entities?.length || 0} entities`, 'success');
+  setPhaseStatus('understand', 'done');
+  return result;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase 2: BMAD Analyst
+// ────────────────────────────────────────────────────────────────────────────
+async function phaseBMADAnalyst() {
+  setPhaseStatus('analyst', 'running');
+  log('📊 BMAD Analyst: Đang phân tích nghiệp vụ...', 'phase');
+
+  const prompt = `
+# BMAD ANALYST ROLE
+
+Phân tích hệ thống PropTech MOSO.vn dựa trên features đã extract:
+
+${JSON.stringify(state.features, null, 2)}
+
+Tạo phân tích nghiệp vụ đầy đủ. Trả về JSON:
+{
+  "businessContext": {
+    "vision": "...",
+    "mission": "...",
+    "valueProposition": "...",
+    "businessModel": "Marketplace|SaaS|B2C|B2B|Mixed",
+    "revenueStreams": ["Phí đăng tin", "Commission", "Premium subscription", "..."],
+    "competitiveAdvantages": ["Xác thực địa chỉ thực", "One listing per property", "..."],
+    "marketContext": "PropTech Vietnam..."
+  },
+  "stakeholders": [
+    {"name":"Người mua nhà","type":"Primary","goals":["..."],"painPoints":["..."],"successMetrics":["..."]},
+    {"name":"Người bán/Chủ nhà","type":"Primary","goals":["..."],"painPoints":["..."],"successMetrics":["..."]},
+    {"name":"Môi giới BĐS","type":"Primary","goals":["..."],"painPoints":["..."],"successMetrics":["..."]},
+    {"name":"Admin MOSO","type":"Internal","goals":["..."],"painPoints":["..."],"successMetrics":["..."]}
+  ],
+  "userStories": [
+    {
+      "id":"US-001","role":"Người mua nhà","action":"tìm kiếm bất động sản theo địa chỉ thực",
+      "benefit":"tiết kiệm thời gian và tránh tin ảo",
+      "priority":"Must","storyPoints":5,
+      "acceptanceCriteria":[{"given":"...","when":"...","then":"..."}],
+      "featureRef":"F-01"
+    }
+  ],
+  "epicMap": [
+    {"epicId":"E-01","name":"Tìm kiếm & Khám phá","description":"...","userStoryIds":["US-001"],"businessValue":"High"}
+  ],
+  "moscowPrioritization": {
+    "mustHave":["F-01","F-02"],
+    "shouldHave":["F-03"],
+    "couldHave":["F-04"],
+    "wontHave":[]
+  },
+  "risks": [
+    {"id":"R-01","category":"Technical","description":"...","probability":"Medium","impact":"High","mitigation":"..."}
+  ],
+  "successMetrics": [
+    {"metric":"DAU","target":"10,000 users/day","measurement":"Analytics"}
+  ]
+}`;
+
+  const result = await callClaudeJSON({
+    system: 'Bạn là Business Analyst chuyên PropTech Vietnam. Viết user stories chi tiết với acceptance criteria. Chỉ trả về JSON.',
+    messages: [...state.messages.slice(-4), { role: 'user', content: prompt }],
+    maxTokens: 5000,
+  });
+
+  state.businessContext = result;
+  document.getElementById('cnt-stories').textContent = result.userStories?.length || 0;
+  document.getElementById('cnt-risks').textContent   = result.risks?.length || 0;
+
+  log(`✅ BMAD Analyst: ${result.userStories?.length || 0} stories, ${result.risks?.length || 0} risks`, 'success');
+  setPhaseStatus('analyst', 'done');
+  return result;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase 3: BMAD Architect
+// ────────────────────────────────────────────────────────────────────────────
+async function phaseBMADArchitect() {
+  setPhaseStatus('architect', 'running');
+  log('🏛️ BMAD Architect: Đang thiết kế kiến trúc...', 'phase');
+
+  const prompt = `
+# BMAD ARCHITECT ROLE
+
+Thiết kế kiến trúc kỹ thuật cho MOSO.vn PropTech platform:
+
+Business: ${JSON.stringify(state.businessContext?.businessContext, null, 2)}
+Features: ${JSON.stringify(state.features?.features?.slice(0,20), null, 2)}
+Entities: ${JSON.stringify(state.features?.entities, null, 2)}
+
+Trả về JSON:
+{
+  "architectureStyle": "Microservices",
+  "architectureDecision": "...",
+  "components": [
+    {
+      "id":"C-01","name":"Web App (Next.js)","type":"Frontend",
+      "technology":"Next.js 14, TypeScript, Mapbox GL","responsibilities":["SSR","Map rendering","Search UI"],
+      "dependencies":["C-02"],"apis":[]
+    },
+    {"id":"C-02","name":"API Gateway","type":"Backend","technology":"Node.js, Express","responsibilities":["Auth","Routing","Rate limiting"],"dependencies":["C-03","C-04"],"apis":["/api/v1"]},
+    {"id":"C-03","name":"Listing Service","type":"Service","technology":"NestJS","responsibilities":["CRUD listings","Verification","Search"],"dependencies":["C-05"],"apis":["/listings"]},
+    {"id":"C-04","name":"User Service","type":"Service","technology":"NestJS","responsibilities":["Auth","Profile","KYC"],"dependencies":["C-05"],"apis":["/users"]},
+    {"id":"C-05","name":"PostgreSQL + PostGIS","type":"Database","technology":"PostgreSQL 15, PostGIS","responsibilities":["Data persistence","Geo queries"],"dependencies":[],"apis":[]},
+    {"id":"C-06","name":"Elasticsearch","type":"Database","technology":"ES 8.x","responsibilities":["Full-text search","Geo search"],"dependencies":[],"apis":[]},
+    {"id":"C-07","name":"Redis Cache","type":"Cache","technology":"Redis 7","responsibilities":["Session","Cache listings"],"dependencies":[],"apis":[]}
+  ],
+  "dataArchitecture": {
+    "primaryDatabase":"PostgreSQL + PostGIS",
+    "schema": [
+      {
+        "table":"listings",
+        "fields":[
+          {"name":"id","type":"UUID","pk":true,"fk":null,"indexed":true},
+          {"name":"title","type":"VARCHAR(255)","pk":false,"fk":null,"indexed":false},
+          {"name":"price","type":"BIGINT","pk":false,"fk":null,"indexed":true},
+          {"name":"location","type":"GEOMETRY(Point,4326)","pk":false,"fk":null,"indexed":true},
+          {"name":"address_verified","type":"BOOLEAN","pk":false,"fk":null,"indexed":true},
+          {"name":"owner_id","type":"UUID","pk":false,"fk":"users.id","indexed":true},
+          {"name":"status","type":"ENUM(draft,active,sold)","pk":false,"fk":null,"indexed":true}
+        ],
+        "relations":[{"type":"N:1","target":"users"}]
+      }
+    ],
+    "cacheStrategy":"Redis với TTL 5 phút cho listing detail, 1 phút cho search results",
+    "searchEngine":"Elasticsearch với geo_point mapping"
+  },
+  "apiDesign": {
+    "style":"REST","versioning":"URL versioning /api/v1","authentication":"JWT + Refresh Token",
+    "endpoints": [
+      {"id":"API-01","method":"GET","path":"/api/v1/listings","description":"Tìm kiếm listings với filter","request":{"params":{"lat":"float","lng":"float","radius":"km","type":"string","price_min":"int","price_max":"int"}},"response":{"200":{"listings":[],"total":0,"page":1}},"auth":false,"rateLimit":"200/min"},
+      {"id":"API-02","method":"POST","path":"/api/v1/listings","description":"Tạo listing mới","request":{"body":{"title":"string","price":"int","location":{"lat":0,"lng":0},"address":"string","type":"string"}},"response":{"201":{"id":"uuid"},"400":{"error":"..."}},"auth":true,"rateLimit":"10/hour"},
+      {"id":"API-03","method":"GET","path":"/api/v1/listings/:id","description":"Chi tiết listing","request":{"params":{"id":"uuid"}},"response":{"200":{},"404":{}},"auth":false,"rateLimit":"500/min"},
+      {"id":"API-04","method":"POST","path":"/api/v1/auth/login","description":"Đăng nhập","request":{"body":{"phone":"string","otp":"string"}},"response":{"200":{"token":"jwt","refresh_token":"jwt"}},"auth":false,"rateLimit":"5/min"},
+      {"id":"API-05","method":"GET","path":"/api/v1/market/price-history","description":"Lịch sử giá theo khu vực","request":{"params":{"area_id":"string","period":"30d|90d|1y"}},"response":{"200":{"history":[]}},"auth":false,"rateLimit":"100/min"}
+    ]
+  },
+  "securityArchitecture": {
+    "authentication":"Phone OTP + JWT (15min) + Refresh Token (30 days)",
+    "authorization":"RBAC (guest/buyer/seller/agent/admin)",
+    "encryption":"TLS 1.3, AES-256 for PII, bcrypt for passwords",
+    "compliance":["Nghị định 13/2023/NĐ-CP","Luật BĐS 2023","PDPA Vietnam"]
+  },
+  "deploymentArchitecture": {
+    "cloud":"AWS (ap-southeast-1 Singapore)",
+    "containerization":"Docker + Kubernetes (EKS)",
+    "cicd":"GitHub Actions → ECR → EKS",
+    "environments":["dev","staging","production"],
+    "monitoring":["CloudWatch","Datadog","Sentry"]
+  },
+  "sequenceDiagrams": [
+    {
+      "useCase":"Tìm kiếm nhà",
+      "actors":["User","Web App","API Gateway","Listing Service","Elasticsearch","Redis"],
+      "steps":[
+        {"from":"User","to":"Web App","action":"Nhập địa chỉ tìm kiếm","isAsync":false},
+        {"from":"Web App","to":"API Gateway","action":"GET /api/v1/listings?lat=&lng=&radius=","isAsync":false},
+        {"from":"API Gateway","to":"Redis","action":"Check cache","isAsync":false},
+        {"from":"Redis","to":"API Gateway","action":"Cache miss","isAsync":false},
+        {"from":"API Gateway","to":"Listing Service","action":"Forward request","isAsync":false},
+        {"from":"Listing Service","to":"Elasticsearch","action":"geo_distance query","isAsync":false},
+        {"from":"Elasticsearch","to":"Listing Service","action":"Results","isAsync":false},
+        {"from":"Listing Service","to":"API Gateway","action":"Formatted response","isAsync":false},
+        {"from":"API Gateway","to":"Redis","action":"Cache result (TTL 60s)","isAsync":true},
+        {"from":"API Gateway","to":"Web App","action":"Listings JSON","isAsync":false},
+        {"from":"Web App","to":"User","action":"Hiển thị bản đồ + danh sách","isAsync":false}
+      ]
+    }
+  ],
+  "estimations": {
+    "teamSize":8,
+    "sprintCount":12,
+    "totalWeeks":24,
+    "complexity":"High"
+  }
+}`;
+
+  const result = await callClaudeJSON({
+    system: 'Bạn là Solution Architect chuyên PropTech. Thiết kế kiến trúc production-ready. Chỉ trả về JSON.',
+    messages: [...state.messages.slice(-4), { role: 'user', content: prompt }],
+    maxTokens: 5000,
+  });
+
+  state.architecture = result;
+  log(`✅ BMAD Architect: ${result.components?.length || 0} components, ${result.apiDesign?.endpoints?.length || 0} endpoints`, 'success');
+  setPhaseStatus('architect', 'done');
+  return result;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase 4: SRS Generation
+// ────────────────────────────────────────────────────────────────────────────
+async function phaseSRS(target) {
+  setPhaseStatus('srs', 'running');
+  log('📄 SRS Generator: Đang viết tài liệu SRS...', 'phase');
+
+  const prompt = `
+Viết tài liệu SRS (Software Requirements Specification) hoàn chỉnh cho ${target}.
+
+## Dữ liệu đầu vào
+
+### Business Context
+${JSON.stringify(state.businessContext?.businessContext, null, 2)}
+
+### Stakeholders
+${JSON.stringify(state.businessContext?.stakeholders, null, 2)}
+
+### Features (${state.features?.features?.length} features)
+${JSON.stringify(state.features?.features, null, 2)}
+
+### User Stories (${state.businessContext?.userStories?.length} stories)
+${JSON.stringify(state.businessContext?.userStories?.slice(0, 12), null, 2)}
+
+### Architecture Components
+${JSON.stringify(state.architecture?.components, null, 2)}
+
+### API Endpoints
+${JSON.stringify(state.architecture?.apiDesign?.endpoints, null, 2)}
+
+### NFRs
+${JSON.stringify(state.features?.nfrs, null, 2)}
+
+### Risks
+${JSON.stringify(state.businessContext?.risks, null, 2)}
+
+### MoSCoW
+${JSON.stringify(state.businessContext?.moscowPrioritization, null, 2)}
+
+---
+
+Viết tài liệu SRS hoàn chỉnh bằng Markdown, bao gồm đầy đủ:
+
+# Software Requirements Specification
+# MOSO.VN — PropTech Platform
+**Phiên bản:** 1.0.0 | **Ngày:** ${new Date().toLocaleDateString('vi-VN')} | **Trạng thái:** Draft
+
+---
+
+## 1. Giới thiệu
+### 1.1 Mục đích
+### 1.2 Phạm vi sản phẩm
+### 1.3 Định nghĩa & Từ viết tắt
+| Thuật ngữ | Định nghĩa |
+### 1.4 Tổng quan tài liệu
+
+## 2. Mô tả tổng quan
+### 2.1 Góc nhìn sản phẩm
+### 2.2 Chức năng sản phẩm (danh sách đầy đủ)
+### 2.3 Đặc điểm người dùng
+### 2.4 Ràng buộc tổng quan
+### 2.5 Giả định và phụ thuộc
+
+## 3. Yêu cầu chức năng
+[Viết chi tiết TẤT CẢ features với format:]
+### FR-xx: [Tên Feature]
+**Mô tả:** ...
+**Actor:** ...
+**Đầu vào:** ...
+**Đầu ra:** ...
+**Luồng chính:**
+1. ...
+**Luồng thay thế:**
+**Ngoại lệ:**
+
+## 4. Yêu cầu phi chức năng
+### 4.1 Hiệu năng
+### 4.2 Bảo mật
+### 4.3 Khả năng mở rộng
+### 4.4 Usability
+### 4.5 Độ tin cậy
+
+## 5. Kiến trúc hệ thống
+### 5.1 Kiến trúc tổng thể
+### 5.2 Các thành phần
+| Component | Technology | Trách nhiệm |
+### 5.3 Database Schema
+### 5.4 API Specification
+| Method | Endpoint | Mô tả | Auth |
+
+## 6. User Stories & Acceptance Criteria
+[TẤT CẢ user stories với Given/When/Then]
+
+## 7. Ưu tiên MoSCoW
+| Mức độ | Feature IDs | Lý do |
+
+## 8. Phân tích rủi ro
+| ID | Rủi ro | Xác suất | Tác động | Giảm thiểu |
+
+## 9. Ước tính phát triển
+### 9.1 Story Points
+### 9.2 Sprint Planning
+| Sprint | Mục tiêu | User Stories |
+### 9.3 Team Structure
+
+## Appendix A: Glossary
+## Appendix B: Tài liệu tham khảo`;
+
+  const srsMarkdown = await callClaude({
+    system: 'Bạn là Technical Writer chuyên viết SRS chuẩn IEEE 830. Viết đầy đủ, chi tiết bằng tiếng Việt. Trả về Markdown thuần túy.',
+    messages: [{ role: 'user', content: prompt }],
+    maxTokens: 8000,
+  });
+
+  state.srs = { markdown: srsMarkdown, generatedAt: new Date().toISOString() };
+  log('✅ SRS: Tài liệu hoàn chỉnh', 'success');
+  setPhaseStatus('srs', 'done');
+  renderSRS(srsMarkdown);
+  return state.srs;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Phase 5: Knowledge Graph
+// ────────────────────────────────────────────────────────────────────────────
+async function phaseKGraph() {
+  setPhaseStatus('kgraph', 'running');
+  log('🕸️ Knowledge Graph: Đang xây dựng graph...', 'phase');
+
+  const prompt = `
+Xây dựng Knowledge Graph cho MOSO.vn PropTech platform.
+
+Input:
+- Features: ${JSON.stringify(state.features?.features?.slice(0,25), null, 2)}
+- Entities: ${JSON.stringify(state.features?.entities, null, 2)}
+- User Roles: ${JSON.stringify(state.features?.userRoles, null, 2)}
+- Components: ${JSON.stringify(state.architecture?.components, null, 2)}
+- Data Models: ${JSON.stringify(state.features?.dataModels, null, 2)}
+
+Trả về JSON với ít nhất 30 nodes và 40 edges:
+{
+  "nodes": [
+    {"id":"buyer","label":"Người mua","type":"actor","group":3,"description":"Người tìm mua bất động sản","priority":"High"},
+    {"id":"seller","label":"Người bán","type":"actor","group":3,"description":"Chủ nhà/Người bán BĐS","priority":"High"},
+    {"id":"agent","label":"Môi giới","type":"actor","group":3,"description":"Nhân viên môi giới BĐS","priority":"High"},
+    {"id":"listing","label":"Tin đăng BĐS","type":"entity","group":2,"description":"Bất động sản được đăng bán","priority":"High"},
+    {"id":"search","label":"Tìm kiếm","type":"feature","group":1,"description":"Tìm kiếm BĐS theo địa chỉ/bản đồ","priority":"High"},
+    {"id":"map","label":"Bản đồ tương tác","type":"feature","group":1,"description":"Hiển thị BĐS trên bản đồ","priority":"High"},
+    {"id":"verification","label":"Xác thực địa chỉ","type":"feature","group":1,"description":"Kiểm tra địa chỉ thực vs giấy tờ","priority":"High"},
+    {"id":"price-analysis","label":"Phân tích giá","type":"feature","group":1,"description":"AI phân tích xu hướng giá","priority":"High"},
+    {"id":"blockchain","label":"Blockchain","type":"concept","group":5,"description":"Xác thực pháp lý bất động sản","priority":"Medium"},
+    {"id":"ai-recommend","label":"AI Gợi ý","type":"feature","group":1,"description":"Gợi ý BĐS phù hợp","priority":"Medium"}
+  ],
+  "edges": [
+    {"id":"e001","source":"buyer","target":"search","relation":"uses","label":"sử dụng","weight":3,"directed":true},
+    {"id":"e002","source":"buyer","target":"map","relation":"uses","label":"xem bản đồ","weight":2,"directed":true},
+    {"id":"e003","source":"seller","target":"listing","relation":"has","label":"đăng tin","weight":3,"directed":true},
+    {"id":"e004","source":"agent","target":"listing","relation":"manages","label":"quản lý","weight":2,"directed":true},
+    {"id":"e005","source":"search","target":"listing","relation":"finds","label":"tìm thấy","weight":3,"directed":true},
+    {"id":"e006","source":"map","target":"listing","relation":"displays","label":"hiển thị","weight":2,"directed":true},
+    {"id":"e007","source":"verification","target":"listing","relation":"validates","label":"xác thực","weight":3,"directed":true},
+    {"id":"e008","source":"blockchain","target":"verification","relation":"enables","label":"hỗ trợ","weight":2,"directed":true},
+    {"id":"e009","source":"ai-recommend","target":"buyer","relation":"serves","label":"phục vụ","weight":2,"directed":true},
+    {"id":"e010","source":"price-analysis","target":"listing","relation":"analyzes","label":"phân tích","weight":2,"directed":true}
+  ],
+  "clusters": [
+    {"id":"cl1","name":"Người dùng","nodeIds":["buyer","seller","agent"],"color":"#10b981"},
+    {"id":"cl2","name":"Core Features","nodeIds":["search","map","verification","price-analysis"],"color":"#3b82f6"},
+    {"id":"cl3","name":"Công nghệ","nodeIds":["blockchain","ai-recommend"],"color":"#8b5cf6"}
+  ]
+}
+
+Thêm nhiều nodes/edges hơn dựa trên features và entities thực tế của MOSO.`;
+
+  const graph = await callClaudeJSON({
+    system: 'Bạn là Knowledge Engineer. Xây dựng Knowledge Graph đầy đủ cho PropTech platform. Chỉ JSON.',
+    messages: [{ role: 'user', content: prompt }],
+    maxTokens: 5000,
+  });
+
+  // Deduplicate
+  const seenIds = new Set();
+  graph.nodes = (graph.nodes || []).filter(n => {
+    if (seenIds.has(n.id)) return false;
+    seenIds.add(n.id); return true;
+  });
+  const nodeSet = new Set(graph.nodes.map(n => n.id));
+  graph.edges = (graph.edges || []).filter(e => nodeSet.has(e.source) && nodeSet.has(e.target));
+
+  state.graph = graph;
+  log(`✅ Knowledge Graph: ${graph.nodes?.length || 0} nodes, ${graph.edges?.length || 0} edges`, 'success');
+  setPhaseStatus('kgraph', 'done');
+  renderKGraph(graph);
+  return graph;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Main run
+// ────────────────────────────────────────────────────────────────────────────
+async function runAgent() {
+  if (state.running) return;
+  state.running = true;
+
+  const target = document.getElementById('targetUrl').value.trim() || 'https://moso.vn';
+  const btn    = document.getElementById('btnRun');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin">⟳</span> Đang chạy...';
+
+  document.getElementById('logContainer').innerHTML = '';
+  log(`🚀 Bắt đầu phân tích: ${target}`, 'phase');
+  log('Pipeline: Understand → BMAD Analyst → BMAD Architect → SRS → KGraph', 'info');
+
+  try {
+    await phaseUnderstand(target);
+    renderFeatures();
+
+    await phaseBMADAnalyst();
+    renderStories();
+
+    await phaseBMADArchitect();
+
+    await phaseSRS(target);
+
+    await phaseKGraph();
+
+    renderStats();
+    document.getElementById('statsArea').style.display = '';
+    document.getElementById('btnExport').disabled = false;
+
+    log('🎉 Hoàn thành! SRS và Knowledge Graph đã sẵn sàng.', 'success');
+    log('👉 Chuyển sang tab "SRS" hoặc "Knowledge Graph" để xem kết quả.', 'info');
+
+  } catch (err) {
+    log(`❌ Lỗi: ${err.message}`, 'warn');
+    console.error(err);
+  } finally {
+    state.running = false;
+    btn.disabled  = false;
+    btn.innerHTML = '▶ Chạy lại';
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Render: SRS
+// ────────────────────────────────────────────────────────────────────────────
+function renderSRS(markdown) {
+  const body = document.getElementById('srsBody');
+  if (typeof marked !== 'undefined') {
+    body.innerHTML = marked.parse(markdown);
+  } else {
+    // Fallback: basic markdown-to-html
+    body.innerHTML = `<pre style="white-space:pre-wrap">${markdown}</pre>`;
+  }
+  document.getElementById('srsVersion').textContent =
+    `v1.0.0 • ${new Date().toLocaleDateString('vi-VN')}`;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Render: Knowledge Graph (D3 force simulation)
+// ────────────────────────────────────────────────────────────────────────────
+function renderKGraph(graph) {
+  const container = document.getElementById('kg-canvas');
+  container.innerHTML = '';
+
+  const W = container.clientWidth  || 900;
+  const H = container.clientHeight || 600;
+
+  const colorMap = {
+    feature:   '#3b82f6',
+    entity:    '#8b5cf6',
+    actor:     '#10b981',
+    component: '#f59e0b',
+    concept:   '#ef4444',
+  };
+
+  const svg = d3.select('#kg-canvas').append('svg')
+    .attr('id','kgsvg')
+    .attr('width', W).attr('height', H)
+    .call(d3.zoom().scaleExtent([0.3, 3]).on('zoom', (e) => {
+      g.attr('transform', e.transform);
+    }));
+
+  const g = svg.append('g');
+
+  // Arrow marker
+  svg.append('defs').append('marker')
+    .attr('id','arrow').attr('viewBox','0 -5 10 10')
+    .attr('refX',20).attr('refY',0)
+    .attr('markerWidth',6).attr('markerHeight',6)
+    .attr('orient','auto')
+    .append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#475569');
+
+  const nodes = graph.nodes || [];
+  const edges = graph.edges || [];
+
+  const simulation = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(edges)
+      .id(d => d.id)
+      .distance(d => d.weight ? 120 / d.weight : 100))
+    .force('charge', d3.forceManyBody().strength(-300))
+    .force('center', d3.forceCenter(W / 2, H / 2))
+    .force('collision', d3.forceCollide(30));
+
+  const link = g.append('g').selectAll('line')
+    .data(edges).join('line')
+    .attr('class','link')
+    .attr('stroke-width', d => Math.sqrt(d.weight || 1))
+    .attr('marker-end','url(#arrow)');
+
+  const linkLabel = g.append('g').selectAll('text')
+    .data(edges).join('text')
+    .attr('class','link-label')
+    .text(d => d.label || d.relation);
+
+  const node = g.append('g').selectAll('g')
+    .data(nodes).join('g')
+    .attr('class','node')
+    .call(d3.drag()
+      .on('start', (e,d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (e,d) => { d.fx=e.x; d.fy=e.y; })
+      .on('end',   (e,d) => { if (!e.active) simulation.alphaTarget(0); d.fx=null; d.fy=null; }))
+    .on('mouseover', showTooltip)
+    .on('mousemove', moveTooltip)
+    .on('mouseout',  hideTooltip);
+
+  node.append('circle')
+    .attr('r', d => d.priority === 'High' ? 14 : 10)
+    .attr('fill', d => colorMap[d.type] || '#64748b')
+    .attr('stroke', '#0a0f1e').attr('stroke-width', 2);
+
+  node.append('text')
+    .attr('dy', 24).attr('text-anchor','middle')
+    .text(d => d.label.length > 15 ? d.label.slice(0,14)+'…' : d.label);
+
+  simulation.on('tick', () => {
+    link
+      .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+      .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    linkLabel
+      .attr('x', d => (d.source.x + d.target.x) / 2)
+      .attr('y', d => (d.source.y + d.target.y) / 2);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+
+  const tooltip = document.getElementById('kgTooltip');
+  function showTooltip(e, d) {
+    tooltip.innerHTML = `<strong>${d.label}</strong><span style="color:var(--muted);font-size:10px">${d.type}</span><br>${d.description || ''}`;
+    tooltip.classList.add('visible');
+  }
+  function moveTooltip(e) {
+    tooltip.style.left = (e.pageX + 14) + 'px';
+    tooltip.style.top  = (e.pageY - 30) + 'px';
+  }
+  function hideTooltip() { tooltip.classList.remove('visible'); }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Render: Features grid
+// ────────────────────────────────────────────────────────────────────────────
+function renderFeatures() {
+  const features = state.features?.features || [];
+  const grid = document.getElementById('featuresGrid');
+  const ph   = document.getElementById('featuresPlaceholder');
+  if (!features.length) return;
+  ph.style.display = 'none';
+  grid.style.display = '';
+  grid.innerHTML = features.map(f => `
+    <div class="feature-card">
+      <div class="fc-header">
+        <span class="feature-id">${f.id || 'F-?'}</span>
+        <span class="priority-badge priority-${f.priority}">${f.priority || '-'}</span>
+      </div>
+      <div class="feature-name">${f.name}</div>
+      <div class="feature-cat">📁 ${f.category || 'General'}</div>
+      <div class="feature-desc">${f.description || ''}</div>
+    </div>`).join('');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Render: User Stories
+// ────────────────────────────────────────────────────────────────────────────
+function renderStories() {
+  const stories = state.businessContext?.userStories || [];
+  const grid = document.getElementById('storiesGrid');
+  const ph   = document.getElementById('storiesPlaceholder');
+  if (!stories.length) return;
+  ph.style.display = 'none';
+  grid.style.display = '';
+
+  const pcolor = { Must:'var(--danger)', Should:'var(--warn)', Could:'var(--accent)', Wont:'var(--muted)' };
+
+  grid.innerHTML = stories.map(s => `
+    <div class="feature-card" style="margin-bottom:12px">
+      <div class="fc-header">
+        <span class="feature-id">${s.id}</span>
+        <span class="priority-badge" style="background:rgba(59,130,246,0.1);color:${pcolor[s.priority]||'var(--muted)'}">
+          ${s.priority} · ${s.storyPoints || '?'} pts
+        </span>
+      </div>
+      <div class="feature-name" style="margin-bottom:8px">
+        As a <em style="color:var(--accent)">${s.role}</em>, I want to <em>${s.action}</em> so that ${s.benefit}
+      </div>
+      ${(s.acceptanceCriteria||[]).slice(0,2).map(ac => `
+        <div style="font-size:11px; color:var(--muted); margin-top:6px; border-left:2px solid var(--border); padding-left:8px">
+          <strong>Given</strong> ${ac.given}<br>
+          <strong>When</strong> ${ac.when}<br>
+          <strong>Then</strong> ${ac.then}
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Render: Stats strip
+// ────────────────────────────────────────────────────────────────────────────
+function renderStats() {
+  const strip = document.getElementById('statsStrip');
+  const stats = [
+    { value: state.features?.features?.length || 0,           label: 'Features'     },
+    { value: state.businessContext?.userStories?.length || 0,  label: 'User Stories' },
+    { value: state.architecture?.components?.length || 0,      label: 'Components'   },
+    { value: state.architecture?.apiDesign?.endpoints?.length||0, label: 'API Endpoints' },
+    { value: state.graph?.nodes?.length || 0,                  label: 'Graph Nodes'  },
+    { value: state.graph?.edges?.length || 0,                  label: 'Graph Edges'  },
+  ];
+  strip.innerHTML = stats.map(s => `
+    <div class="stat-card">
+      <div class="stat-value">${s.value}</div>
+      <div class="stat-label">${s.label}</div>
+    </div>`).join('');
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Export
+// ────────────────────────────────────────────────────────────────────────────
+function exportAll() {
+  if (state.srs?.markdown) {
+    const blob = new Blob([state.srs.markdown], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'MOSO_SRS.md';
+    a.click();
+  }
+  if (state.graph) {
+    const blob = new Blob([JSON.stringify(state.graph, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'MOSO_KnowledgeGraph.json';
+    a.click();
+  }
+}
+
+// Sidebar phase click → switch view
+document.querySelectorAll('.phase-item[data-phase]').forEach(el => {
+  el.addEventListener('click', () => switchTab('home'));
+});
+</script>
+</body>
+</html>
